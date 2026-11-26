@@ -52,6 +52,10 @@
     .lc-desc-src{font-size:9px;line-height:1.6;color:var(--muted);margin-top:8px}
     #legend-lc-panel{display:none;margin-top:8px;padding:4px 10px;background:var(--surface);border:1px solid var(--border);border-radius:6px}
     #legend-lc-panel.open{display:block}
+    .legend-swatch.round{border-radius:50%}
+    .popup-site{padding:7px 0;border-top:1px solid var(--border)}
+    .popup-site:first-of-type{border-top:none;padding-top:2px}
+    .popup-site-title{font-size:11px;color:var(--accent);margin-bottom:4px}
     .popup-desc{margin-top:8px;padding-top:8px;border-top:1px solid var(--border);font-size:10px;line-height:1.6;color:var(--muted)}
     .maplibregl-popup-content{background:var(--surface)!important;color:var(--text)!important;border:1px solid var(--border)!important;border-radius:6px!important;padding:12px 14px!important;font-family:'DM Mono',monospace!important;font-size:11px!important;max-width:260px;box-shadow:0 8px 24px rgba(0,0,0,.5)!important}
     .popup-title{font-size:12px;color:var(--accent);margin-bottom:8px;font-family:'Fraunces',serif}
@@ -340,7 +344,8 @@ var map = window.map = new maplibregl.Map({
     sources: {
       satellite: { type: 'raster', tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize: 256 },
       binga: { type: 'vector', url: 'pmtiles://binga.pmtiles' },
-      gmaps_labels: { type: 'raster', tiles: ['https://mt1.google.com/vt/lyrs=h&x={x}&y={y}&z={z}'], tileSize: 256 }
+      gmaps_labels: { type: 'raster', tiles: ['https://mt1.google.com/vt/lyrs=h&x={x}&y={y}&z={z}'], tileSize: 256 },
+      sites: { type: 'geojson', data: 'binga_lincz_project_sites.geojson' }
     },
     layers: [
       { id: 'satellite-base', type: 'raster', source: 'satellite', paint: { 'raster-opacity': 1.0 } },
@@ -385,16 +390,18 @@ var layerDefs = [
   { id:'lulc-fill', label:'Land Use / Land Cover 2025', sourceLayer:'lulc_2025', type:'fill', paint:{'fill-color':['match',['get','Class'],'Trees','#2d6a2d','Crops','#c8a96e','Built Area','#c0392b','Bare Ground','#b5985a','Rangeland','#7ab648','Flooded Vegetation','#5b8fa8','Water','#3d7ab5','#888888'],'fill-opacity':0.75}, legend:{title:'Land Use / Land Cover',colors:LULC_COLORS}, swatch:'#2d6a2d' },
   { id:'forest-loss-fill', label:'Forest Loss 2001-2024', sourceLayer:'forest_loss', type:'fill', paint:{'fill-color':['match',['get','Descrip'],'no loss','#1a3a1a','loss detected in 2001','#ffffb2','loss detected in 2002','#feefa0','loss detected in 2003','#fed98e','loss detected in 2004','#fec76d','loss detected in 2005','#feb24c','loss detected in 2006','#fd9a3a','loss detected in 2007','#fc8127','loss detected in 2008','#f86618','loss detected in 2009','#f0460f','loss detected in 2010','#e52b0a','loss detected in 2011','#d41408','loss detected in 2012','#c00007','loss detected in 2013','#ab0006','loss detected in 2014','#960005','loss detected in 2015','#820004','loss detected in 2016','#6e0003','loss detected in 2017','#5a0003','loss detected in 2018','#470002','loss detected in 2019','#380002','loss detected in 2020','#2a0001','loss detected in 2021','#200001','loss detected in 2022','#160001','loss detected in 2023','#0e0001','loss detected in 2024','#060000','#888888'],'fill-opacity':0.85}, legend:{title:'Forest Loss 2001-2024',colors:FOREST_LOSS_COLORS}, swatch:'#f86618' },
   { id:'channels-line', label:'Drainage Network', sourceLayer:'channels', type:'line', paint:{'line-color':'#5b8fa8','line-width':1.2,'line-opacity':0.9}, legend:null, swatch:'#5b8fa8' },
-  { id:'wards-line', label:'Ward Boundaries', sourceLayer:'ward_boundaries', type:'line', paint:{'line-color':'#ffffff','line-width':2.5}, legend:null, swatch:'transparent', swatchBorder:'#ffffff' }
+  { id:'wards-line', label:'Ward Boundaries', sourceLayer:'ward_boundaries', type:'line', paint:{'line-color':'#ffffff','line-width':2.5}, legend:null, swatch:'transparent', swatchBorder:'#ffffff' },
+  { id:'sites-circle', label:'LINCZ Project Sites', source:'sites', type:'circle', paint:{'circle-radius':6,'circle-stroke-width':1.5,'circle-stroke-color':'#ffffff','circle-opacity':1,'circle-color':['case',['in','Irrigation',['get','Type of work']],'#00c2ff',['in','Borehole drilling',['get','Type of work']],'#ff4d8d',['in','Fencing',['get','Type of work']],'#ffb703',['any',['in','Gully',['get','Type of work']],['in','gully',['get','Type of work']]],'#b388ff','#888888']}, legend:{title:'LINCZ Project Sites',round:true,colors:{ 'Small Irrigation Scheme': '#00c2ff', 'Borehole Drilling and Casing': '#ff4d8d', 'Wetland Fencing': '#ffb703', 'Gully': '#b388ff' }}, swatch:'#ff4d8d' }
 ];
 var visibility = {};
 var companions = { 'wards-line':['ward-labels'] };
 function initLayers() {
   for (var i=0;i<layerDefs.length;i++) {
     var def=layerDefs[i]; visibility[def.id]=true;
-    map.addLayer({id:def.id,type:def.type,source:'binga','source-layer':def.sourceLayer,paint:def.paint,layout:{visibility:'visible'}});
+    var lyr={id:def.id,type:def.type,source:def.source||'binga',paint:def.paint,layout:{visibility:'visible'}}; if(def.sourceLayer)lyr['source-layer']=def.sourceLayer; map.addLayer(lyr);
   }
   map.addLayer({id:'ward-labels',type:'symbol',source:'binga','source-layer':'ward_boundaries',layout:{'text-field':['coalesce',['get','Ward'],['get','WARD_NAME'],['get','name'],['get','NAME']],'text-font':['Noto Sans Regular'],'text-size':10,visibility:'visible'},paint:{'text-color':'#ffffff','text-halo-color':'#000000','text-halo-width':1.5}});
+  if(map.getLayer('sites-circle'))map.moveLayer('sites-circle');
   buildPanel(); buildLegend(); setupPopups();
   var satOn=true;
   document.getElementById('satellite-toggle').addEventListener('click',function(){
@@ -438,7 +445,7 @@ function buildLegend(){
     var html='<div class="legend-group-name">'+def.legend.title+'</div>';
     var colors=def.legend.colors;
     var isLC=(def.id==='lulc-fill');
-    for(var label in colors)html+='<div class="legend-row"'+(isLC&&LULC_DESC[label]?' title="'+LULC_DESC[label].replace(/"/g,'&quot;')+'"':'')+'><div class="legend-swatch" style="background:'+colors[label]+'"></div><span>'+label+'</span></div>';
+    for(var label in colors)html+='<div class="legend-row"'+(isLC&&LULC_DESC[label]?' title="'+LULC_DESC[label].replace(/"/g,'&quot;')+'"':'')+'><div class="legend-swatch'+(def.legend.round?' round':'')+'" style="background:'+colors[label]+'"></div><span>'+label+'</span></div>';
     if(isLC)html+='<button type="button" class="lc-toggle" id="legend-lc-toggle">&#9432; Class descriptions</button><div id="legend-lc-panel">'+lulcDescHTML()+'</div>';
     group.innerHTML=html; box.appendChild(group);
     if(isLC){
@@ -454,12 +461,24 @@ function buildLegend(){
 }
 function setupPopups(){
   var popup=new maplibregl.Popup({closeButton:false,maxWidth:'280px'});
-  var clickable=['forest-loss-fill','lulc-fill','wards-line','agro-fill','soil-fill'];
-  var titles={'forest-loss-fill':'Forest Loss','lulc-fill':'Land Use / Land Cover','wards-line':'Ward','agro-fill':'Agroecological Zone','soil-fill':'Soil Type'};
+  var clickable=['sites-circle','forest-loss-fill','lulc-fill','wards-line','agro-fill','soil-fill'];
+  var titles={'sites-circle':'LINCZ Project Site','forest-loss-fill':'Forest Loss','lulc-fill':'Land Use / Land Cover','wards-line':'Ward','agro-fill':'Agroecological Zone','soil-fill':'Soil Type'};
   for(var i=0;i<clickable.length;i++){
     (function(lid){
       map.on('click',lid,function(e){
         if(!visibility[lid])return;
+        if(lid==='sites-circle'){
+          var seen={}, items='', n=0;
+          for(var f=0;f<e.features.length;f++){
+            var sp=e.features[f].properties, key=sp.fid+'|'+sp['Type of work'];
+            if(seen[key])continue; seen[key]=1; n++;
+            items+='<div class="popup-site"><div class="popup-site-title">'+(sp['Type of work']||'').trim()+'</div>'
+              +'<div class="popup-row"><span class="popup-key">Location</span><span class="popup-val">'+(sp.Location||'').replace(/\s+/g,' ').trim()+'</span></div>'
+              +'<div class="popup-row"><span class="popup-key">Ward</span><span class="popup-val">'+sp.Ward+'</span></div></div>';
+          }
+          popup.setLngLat(e.lngLat).setHTML('<div class="popup-title">'+(n>1?'LINCZ Project Sites ('+n+')':'LINCZ Project Site')+'</div>'+items).addTo(map);
+          return;
+        }
         var props=e.features[0].properties, rows='';
         var keep=(lid==='forest-loss-fill')?{'Descrip':'Description','Ward':'Ward'}:null;
         for(var k in props){ if(k==='fid'||k==='id'||k==='FID')continue; if(keep&&!(k in keep))continue; var kl=keep?keep[k]:k; rows+='<div class="popup-row"><span class="popup-key">'+kl+'</span><span class="popup-val">'+props[k]+'</span></div>'; };
